@@ -14,9 +14,9 @@ TECH_TO_STORE = {
 }
 
 TECH_TO_FILE = {
-    "react": "formatted_output_react.json",
-    "python": "formatted_output_python.json",
-    "golang": "formatted__golang_output.json"
+    "react": "./formatted_output_react.json",
+    "python": "./formatted_output_python.json",
+    "golang": "./formatted__golang_output.json"
 }
 
 TECH_TO_ASSISTANT = {
@@ -49,6 +49,10 @@ def file_already_uploaded(vector_store_id, filename):
 
 
 def create_or_get_assistant(name):
+    assistants = client.beta.assistants.list()
+    for asst in assistants.data:
+        if asst.name == name:
+            return asst.id
     asst = client.beta.assistants.create(
         name=name,
         instructions="You are a Question Gen AI",
@@ -159,7 +163,23 @@ def update_assistant_tools(assistant_id, vector_store_id):
           ],
     )
 
-
+@app.get("/assistant/{assistant_id}")
+def get_assistant(assistant_id: str):
+    """
+    Fetch an assistant by ID
+    """
+    try:
+        assistant = client.beta.assistants.retrieve(assistant_id)
+        return {
+            "assistant_id": assistant.id,
+            "name": assistant.name,
+            "status": assistant.status,
+            "instructions": assistant.instructions,
+            "tools": assistant.tools,
+            "created_at": assistant.created_at
+        }
+    except Exception as e:
+        return {"error": str(e)}
 
 @app.post("/upload/{tech}")
 def upload_vector_store(tech: str):
@@ -178,17 +198,14 @@ def upload_vector_store(tech: str):
 
     # 2. Check if file already uploaded
     if file_already_uploaded(vector_store_id, filename):
-        return {
-            "message": "File already exists, skipping upload",
-            "vector_store_id": vector_store_id
-        }
-
-    # 3. Upload file
-    with open(file_path, "rb") as f:
-        file_batch = client.beta.vector_stores.file_batches.upload_and_poll(
-            vector_store_id=vector_store_id,
-            files=[f]
-        )
+        print(f"File already exists, skipping upload...vector_store_id{vector_store_id}")
+    else:
+         # 3. Upload file
+            with open(file_path, "rb") as f:
+                file_batch = client.beta.vector_stores.file_batches.upload_and_poll(
+                    vector_store_id=vector_store_id,
+                    files=[f]
+                )
     assistant_name = TECH_TO_ASSISTANT[tech]
     assistant_id = create_or_get_assistant(assistant_name)
     update_assistant_tools(assistant_id, vector_store_id)
@@ -197,5 +214,5 @@ def upload_vector_store(tech: str):
     return {
         "message": "File uploaded successfully",
         "vector_store_id": vector_store_id,
-        "status": file_batch.status
+        "assistant_id":assistant_id
     }
